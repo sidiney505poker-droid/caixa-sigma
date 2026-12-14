@@ -39,6 +39,7 @@ export default async function Cadastros({ searchParams }: { searchParams: Promis
             { k: "tolerancia_litros", rotulo: "Encerrante x relatório (litros por turno)", tipo: "numero" },
             { k: "tolerancia_estoque_litros", rotulo: "Estoque pela régua (litros)", tipo: "numero" },
             { k: "tolerancia_reais", rotulo: "Diferença em dinheiro (R$)", tipo: "numero" },
+            { k: "estoque_minimo_litros", rotulo: "Alerta de tanque abaixo de (litros)", tipo: "numero" },
             { k: "horario_troca_feriado", rotulo: "Troca de turno em feriado (hh:mm)" },
           ]} />
       )}

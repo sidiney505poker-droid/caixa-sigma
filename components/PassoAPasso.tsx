@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabaseNavegador } from "@/lib/supabase/client";
 import type { DadosFechamento } from "@/lib/carregarFechamento";
-import { conferirLitros, estadoInicial, paraLinhas, pendencias, type Estado } from "@/lib/estadoFechamento";
+import { estadoInicial, paraLinhas, pendencias, type Estado } from "@/lib/estadoFechamento";
 import { CAMPOS_CUPOM, CAMPOS_CUPOM_CAIXA, CAMPOS_CUPOM_RESUMO, NOME_FORMA, NOME_SISTEMA, SISTEMAS, type Sistema } from "@/lib/tipos";
-import { litros as fmtL, paraCampo } from "@/lib/numeros";
+import { paraCampo } from "@/lib/numeros";
 
 /** Valor lido pela IA para o campo de texto; null/undefined não altera. */
 const lido = (n: number | null | undefined, casas = 2) => (n == null ? undefined : paraCampo(n, casas));
@@ -66,8 +66,6 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
   }, [f.data, cad.tanques.length]);
   useEffect(() => { verificarMedicao(); }, [verificarMedicao]);
 
-  const conf = useMemo(() => conferirLitros(estado, dados), [estado, dados]);
-  const alertasLitros = conf.filter((c) => c.alerta);
   const pend = useMemo(() => pendencias(estado, dados, medicaoOk), [estado, dados, medicaoOk]);
 
   async function salvar(): Promise<boolean> {
@@ -161,23 +159,6 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
     );
   }
 
-  const conferenciaLitros = (
-    <div className="cartao space-y-2">
-      <p className="font-semibold">Conferência dos litros</p>
-      {conf.map((c) => (
-        <div key={c.combustivel} className={`rounded-lg p-2 text-sm ${c.encerrante === null ? "bg-zinc-50 text-zinc-500" : c.alerta ? "bg-rose-50 text-rose-800" : "bg-emerald-50 text-emerald-800"}`}>
-          <p className="font-medium">{c.alerta ? "⚠️" : c.encerrante === null ? "…" : "✓"} {c.combustivel} ({c.bicos})</p>
-          {c.encerrante === null ? (
-            <p>Preencha os encerrantes (ou não há leitura anterior para comparar).</p>
-          ) : (
-            <p>Bicos: {fmtL(c.encerrante)} · Relatórios: {fmtL(c.vendido)}
-              {c.alerta && <><br />Não bateu. Confira no mostrador ou no caderno a leitura de {c.bicos} e corrija, porque o erro mais comum é número anotado errado.</>}
-            </p>
-          )}
-        </div>
-      ))}
-    </div>
-  );
 
   return (
     <div className="pb-28">
@@ -280,7 +261,6 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
                 <CampoNumero rotulo="Total geral do relatório" prefixo="R$" valor={estado.relatorios[s].total} onChange={(v) => setRel(s, { total: v })} />
               </div>
             ))}
-            {conferenciaLitros}
           </>
         )}
 
@@ -456,21 +436,12 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
                   ))}
                 </ul>
               )}
-              {alertasLitros.length > 0 && (
-                <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                  <p>⚠️ Os litros de {alertasLitros.map((a) => a.combustivel).join(", ")} não bateram com os relatórios. Confira as leituras dos bicos no passo 2.</p>
-                  <label className="flex items-start gap-2">
-                    <input type="checkbox" className="mt-1 h-5 w-5" checked={estado.confirmouLeituras} onChange={(e) => alterar((s) => ({ ...s, confirmouLeituras: e.target.checked }))} />
-                    <span>Conferi e as leituras estão certas</span>
-                  </label>
-                </div>
-              )}
               {errosEnvio.length > 0 && (
                 <ul className="list-disc space-y-1 rounded-lg bg-rose-50 p-3 pl-7 text-sm text-rose-800">{errosEnvio.map((e, i) => <li key={i}>{e}</li>)}</ul>
               )}
               {modo === "funcionaria" || f.status === "rascunho" || f.status === "reaberto" ? (
                 <button className="botao w-full" onClick={enviar}
-                  disabled={salvando || pend.length > 0 || (alertasLitros.length > 0 && !estado.confirmouLeituras)}>
+                  disabled={salvando || pend.length > 0}>
                   {salvando ? "Enviando..." : "Enviar fechamento"}
                 </button>
               ) : (

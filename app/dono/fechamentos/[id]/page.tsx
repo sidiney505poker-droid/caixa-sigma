@@ -6,6 +6,8 @@ import { nomeDia } from "@/lib/turnos";
 import { litros, reais } from "@/lib/numeros";
 import { CAMPOS_CUPOM, NOME_FORMA, NOME_SISTEMA, SISTEMAS, STATUS_COR } from "@/lib/tipos";
 import { aprovar, reabrir } from "./acoes";
+import { apurarCada, SELECT_APURACAO, type FechamentoCompleto } from "@/lib/apuracao";
+import ResumoApuracao from "@/components/ResumoApuracao";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -31,11 +33,13 @@ export default async function DetalheFechamento({ params }: { params: Promise<{ 
   if (!dados) notFound();
   const { fechamento: f, cad, linhas } = dados;
 
-  const [{ data: func }, { data: medicoes }, { data: historico }] = await Promise.all([
+  const [{ data: func }, { data: medicoes }, { data: historico }, { data: doDia }] = await Promise.all([
     sb.from("perfis").select("nome").eq("id", f.funcionaria_id).single(),
     sb.from("medicoes_tanque").select("*").eq("data", f.data),
     sb.from("historico_alteracoes").select("*, perfis:alterado_por(nome)").eq("fechamento_id", id).order("alterado_em", { ascending: false }).limit(50),
+    sb.from("fechamentos").select(SELECT_APURACAO).eq("data", f.data).lte("turno", f.turno),
   ]);
+  const resumo = apurarCada((doDia ?? []) as unknown as FechamentoCompleto[], cad).get(id);
 
   // URLs assinadas de todas as fotos de uma vez
   const caminhos = [
@@ -63,14 +67,15 @@ export default async function DetalheFechamento({ params }: { params: Promise<{ 
           </div>
           <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_COR[f.status]}`}>{f.status}</span>
         </div>
-        {f.confirmou_leituras && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-800">A funcionária confirmou leituras de encerrante fora da tolerância.</p>}
-        {f.observacao && <p className="rounded-lg bg-zinc-50 p-2 text-sm"><b>Observação:</b> {f.observacao}</p>}
+                {f.observacao && <p className="rounded-lg bg-zinc-50 p-2 text-sm"><b>Observação:</b> {f.observacao}</p>}
         <div className="flex flex-wrap gap-2">
           {f.status === "enviado" && <form action={aprovar.bind(null, f.id)}><button className="botao">Aprovar</button></form>}
           {f.status !== "rascunho" && f.status !== "reaberto" && <form action={reabrir.bind(null, f.id)}><button className="botao-sec">Reabrir para a funcionária</button></form>}
           <Link href={`/dono/fechamentos/${f.id}/editar`} className="botao-sec">Corrigir valores</Link>
         </div>
       </div>
+
+      {resumo && <ResumoApuracao a={resumo} tolerancia={Number(cad.config.tolerancia_litros)} titulo="Resumo do turno" />}
 
       <section className="cartao">
         <p className="titulo mb-2">Encerrantes</p>

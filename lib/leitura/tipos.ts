@@ -14,7 +14,7 @@ export type ContextoLeitura = {
   relatorio_vendas: { sistema: string; turno: number; horario_turno: string; data: string; combustiveis: { id: string; nome: string; sigla: string }[] };
   cupom_caixa: { sistema: string; data: string };
   maquininha: { nome: string; formas: string[]; data: string };
-  medicao: { tanque: string };
+  medicao: { tanques: { id: string; nome: string }[] };
   comprovante_pix: { data: string };
   recibo: { data: string };
 };
@@ -36,7 +36,7 @@ export type ResultadoLeitura = {
     N
   > & { observacao: string };
   maquininha: { periodo_de: string | null; periodo_ate: string | null; valores: Record<string, N>; observacao: string };
-  medicao: { regua_cm: N; litros: N; observacao: string };
+  medicao: { tanques: { tanque_id: string; regua_cm: N; litros: N }[]; observacao: string };
   comprovante_pix: { valor: N; horario: string | null; observacao: string };
   recibo: { valor: N; motivo: string | null; observacao: string };
 };

@@ -61,6 +61,10 @@ Se um combustível não aparece no relatório, devolva litros 0 e valor 0.
       const c = ctx as ContextoLeitura["cupom_caixa"];
       return {
         instrucao: `Foto do cupom (impressão térmica) de FECHAMENTO DO CAIXA do sistema do ${c.sistema}, dia ${c.data}.
+IMPORTANTE: IGNORE o cabeçalho (nome da empresa, data, horário, operador). Ele costuma sair com a tinta fraca e não é necessário. Não deixe de ler o resto por causa dele.
+Comece a ler a partir da linha "(+) Troco Inicial:" e siga para baixo até o fim do cupom.
+As linhas começam com sinais (+), (-) ou (=). Eles só indicam se o valor soma ou subtrai: devolva sempre o número POSITIVO, sem o sinal.
+Se a impressão estiver fraca em alguma linha, leia o que for possível e coloque null só no campo realmente ilegível.
 Mapeie cada linha impressa para o campo:
 - troco_inicial: "Troco inicial" / "Fundo de caixa"
 - entrada_dinheiro, entrada_cheque: entradas de dinheiro e de cheque
@@ -98,8 +102,14 @@ No resumo financeiro:
     case "medicao": {
       const c = ctx as ContextoLeitura["medicao"];
       return {
-        instrucao: `Foto ou print da medição do ${c.tanque}: a régua em centímetros e o estoque em litros. Se aparecer só a régua, devolva litros null.`,
-        schema: obj({ regua_cm: num, litros: num, observacao: obs }),
+        instrucao: `Foto ou print da medição dos tanques feita de manhã (régua). Pode ser o caderno, um papel ou a tela do sistema, com todos os tanques juntos.
+Para cada tanque abaixo, devolva a régua em centímetros e o estoque em litros. Associe pelo produto escrito (Gasolina/G, Etanol/Álcool/A, Diesel/D):
+${c.tanques.map((t) => `- id "${t.id}": ${t.nome}`).join("\n")}
+É comum aparecer assim: "Diesel 69 (2.234)" = régua 69 cm e 2.234 litros. Se só tiver um dos dois números, devolva o outro como null.`,
+        schema: obj({
+          tanques: { type: "array", items: obj({ tanque_id: { type: "string", enum: c.tanques.map((t) => t.id) }, regua_cm: num, litros: num }) },
+          observacao: obs,
+        }),
       };
     }
     case "comprovante_pix":
