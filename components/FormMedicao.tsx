@@ -5,6 +5,7 @@ import { lerNumero, paraCampo } from "@/lib/numeros";
 import type { Tanque } from "@/lib/tipos";
 import CampoNumero from "./CampoNumero";
 import FotoCampo from "./FotoCampo";
+import { lerFoto } from "@/lib/leitura/ler";
 
 type Linha = { regua: string; litros: string; foto: string | null; existente: boolean };
 
@@ -68,11 +69,16 @@ export default function FormMedicao({ data, tanques, aoSalvar }: { data: string;
       {tanques.map((t) => (
         <div key={t.id} className="cartao space-y-3">
           <p className="font-semibold">{t.nome} {linhas[t.id].existente && <span className="text-xs font-normal text-emerald-700">· já lançada</span>}</p>
+          <FotoCampo pasta={`medicoes/${data}`} rotulo="Foto ou print da medição" valor={linhas[t.id].foto} onChange={(c) => alt(t.id, { foto: c })}
+            ler={async (c) => {
+              const d = await lerFoto("medicao", c, { tanque: t.nome });
+              alt(t.id, { ...(d.regua_cm != null ? { regua: paraCampo(d.regua_cm, 1) } : {}), ...(d.litros != null ? { litros: paraCampo(d.litros, 0) } : {}) });
+              return d.observacao;
+            }} />
           <div className="grid grid-cols-2 gap-3">
             <CampoNumero rotulo="Régua" sufixo="cm" valor={linhas[t.id].regua} onChange={(v) => alt(t.id, { regua: v })} />
             <CampoNumero rotulo="Estoque" sufixo="L" valor={linhas[t.id].litros} onChange={(v) => alt(t.id, { litros: v })} />
           </div>
-          <FotoCampo pasta={`medicoes/${data}`} rotulo="Foto ou print da medição" valor={linhas[t.id].foto} onChange={(c) => alt(t.id, { foto: c })} />
         </div>
       ))}
       {msg && <p className={`rounded-lg p-3 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>{msg.txt}</p>}

@@ -5,9 +5,14 @@ import { useRouter } from "next/navigation";
 import { supabaseNavegador } from "@/lib/supabase/client";
 import type { DadosFechamento } from "@/lib/carregarFechamento";
 import { conferirLitros, estadoInicial, paraLinhas, pendencias, type Estado } from "@/lib/estadoFechamento";
-import { CAMPOS_CUPOM_CAIXA, CAMPOS_CUPOM_RESUMO, NOME_FORMA, NOME_SISTEMA, SISTEMAS, type Sistema } from "@/lib/tipos";
+import { CAMPOS_CUPOM, CAMPOS_CUPOM_CAIXA, CAMPOS_CUPOM_RESUMO, NOME_FORMA, NOME_SISTEMA, SISTEMAS, type Sistema } from "@/lib/tipos";
 import { litros as fmtL, paraCampo } from "@/lib/numeros";
-import { nomeDia } from "@/lib/turnos";
+
+/** Valor lido pela IA para o campo de texto; null/undefined não altera. */
+const lido = (n: number | null | undefined, casas = 2) => (n == null ? undefined : paraCampo(n, casas));
+const semVazios = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+import { horarioTurno, nomeDia } from "@/lib/turnos";
+import { lerFoto } from "@/lib/leitura/ler";
 import CampoNumero from "./CampoNumero";
 import FotoCampo from "./FotoCampo";
 import FormMedicao from "./FormMedicao";
@@ -166,7 +171,7 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
             <p>Preencha os encerrantes (ou não há leitura anterior para comparar).</p>
           ) : (
             <p>Bicos: {fmtL(c.encerrante)} · Relatórios: {fmtL(c.vendido)}
-              {c.alerta && <><br />Não bateu. Confira a foto do mostrador de {c.bicos} e corrija a leitura, porque o erro mais comum é número anotado errado.</>}
+              {c.alerta && <><br />Não bateu. Confira no mostrador ou no caderno a leitura de {c.bicos} e corrija, porque o erro mais comum é número anotado errado.</>}
             </p>
           )}
         </div>
@@ -224,7 +229,6 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
                   <p className="font-semibold">{b.codigo} · {comb?.nome}</p>
                   <CampoNumero rotulo="Leitura final" sufixo="L" valor={estado.encerrantes[b.id].leitura} onChange={(v) => setEnc(b.id, { leitura: v })}
                     dica={ant ? <>Anterior: <b>{paraCampo(ant.leitura, 3)}</b> ({ant.turno}º turno de {ant.data.split("-").reverse().slice(0, 2).join("/")})</> : "Sem leitura anterior no sistema"} />
-                  <FotoCampo pasta={pasta} rotulo="Foto do mostrador" valor={estado.encerrantes[b.id].foto} onChange={(c) => setEnc(b.id, { foto: c })} />
                   <details className="text-sm">
                     <summary className="cursor-pointer text-zinc-600">Teve aferição?</summary>
                     <div className="pt-2">
@@ -242,6 +246,23 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
             {SISTEMAS.map((s) => (
               <div key={s} className="cartao space-y-3">
                 <p className="font-semibold">Relatório de Vendas por Produtos — {NOME_SISTEMA[s]}</p>
+                <FotoCampo pasta={pasta} rotulo="Print do relatório" valor={estado.relatorios[s].foto} onChange={(c) => setRel(s, { foto: c })}
+                  ler={async (c) => {
+                    const d = await lerFoto("relatorio_vendas", c, {
+                      sistema: s === "posto" ? "posto (pista)" : "conveniência", turno: f.turno, data: f.data,
+                      horario_turno: horarioTurno(f.data, f.turno, cad.feriados, cad.config.horario_troca_feriado),
+                      combustiveis: cad.combustiveis.map((x) => ({ id: x.id, nome: x.nome, sigla: x.sigla })),
+                    });
+                    alterar((st) => {
+                      const vendas = { ...st.vendas };
+                      for (const v of d.combustiveis) {
+                        const k = `${s}:${v.combustivel_id}`;
+                        if (vendas[k]) vendas[k] = { litros: lido(v.litros, 3) ?? vendas[k].litros, valor: lido(v.valor) ?? vendas[k].valor };
+                      }
+                      return { ...st, vendas, relatorios: { ...st.relatorios, [s]: { ...st.relatorios[s], abrangencia: d.abrangencia, total: lido(d.total_geral) ?? st.relatorios[s].total } } };
+                    });
+                    return d.observacao;
+                  }} />
                 <div className="grid grid-cols-2 gap-2">
                   {(["turno", "dia"] as const).map((a) => (
                     <button key={a} type="button" onClick={() => setRel(s, { abrangencia: a })}
@@ -257,7 +278,6 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
                   </div>
                 ))}
                 <CampoNumero rotulo="Total geral do relatório" prefixo="R$" valor={estado.relatorios[s].total} onChange={(v) => setRel(s, { total: v })} />
-                <FotoCampo pasta={pasta} rotulo="Print do relatório" valor={estado.relatorios[s].foto} onChange={(c) => setRel(s, { foto: c })} />
               </div>
             ))}
             {conferenciaLitros}
@@ -269,7 +289,15 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
           return (
             <div className="cartao space-y-3">
               <p className="font-semibold">Cupom de fechamento do caixa — {NOME_SISTEMA[s]}</p>
-              <p className="text-sm text-zinc-500">Copie os valores na mesma ordem do cupom.</p>
+              <FotoCampo pasta={pasta} rotulo="Foto do cupom" valor={estado.cupons[s].foto} onChange={(c) => setCup(s, { foto: c })}
+                ler={async (c) => {
+                  const d = await lerFoto("cupom_caixa", c, { sistema: s === "posto" ? "posto (pista)" : "conveniência", data: f.data });
+                  const p: Record<string, string | undefined> = {};
+                  for (const [k] of CAMPOS_CUPOM) p[k] = lido(d[k]);
+                  setCup(s, semVazios(p));
+                  return d.observacao;
+                }} />
+              <p className="text-sm text-zinc-500">Tire a foto do cupom e confira os valores (mesma ordem do papel).</p>
               {CAMPOS_CUPOM_CAIXA.map(([k, rot]) => (
                 <CampoNumero key={k} rotulo={rot} prefixo="R$" valor={estado.cupons[s][k]} onChange={(v) => setCup(s, { [k]: v })} />
               ))}
@@ -277,7 +305,6 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
               {CAMPOS_CUPOM_RESUMO.map(([k, rot]) => (
                 <CampoNumero key={k} rotulo={rot} prefixo="R$" valor={estado.cupons[s][k]} onChange={(v) => setCup(s, { [k]: v })} />
               ))}
-              <FotoCampo pasta={pasta} rotulo="Foto do cupom" valor={estado.cupons[s].foto} onChange={(c) => setCup(s, { foto: c })} />
             </div>
           );
         })()}
@@ -285,6 +312,17 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
         {passo === 6 && cad.maquininhas.map((m) => (
           <div key={m.id} className="cartao space-y-3">
             <p className="font-semibold">{m.nome}</p>
+            <FotoCampo pasta={pasta} rotulo="Foto do relatório" valor={estado.maqs[m.id].foto} onChange={(c) => setMaq(m.id, { foto: c })}
+              ler={async (c) => {
+                const d = await lerFoto("maquininha", c, { nome: m.nome, formas: m.formas, data: f.data });
+                alterar((st) => {
+                  const atual = st.maqs[m.id];
+                  const valores = { ...atual.valores };
+                  for (const fm of m.formas) valores[fm] = lido(d.valores[fm]) ?? valores[fm];
+                  return { ...st, maqs: { ...st.maqs, [m.id]: { ...atual, valores, de: d.periodo_de?.slice(0, 16) || atual.de, ate: d.periodo_ate?.slice(0, 16) || atual.ate } } };
+                });
+                return d.observacao;
+              }} />
             {m.formas.map((fm) => (
               <CampoNumero key={fm} rotulo={NOME_FORMA[fm] ?? fm} prefixo="R$" valor={estado.maqs[m.id].valores[fm] ?? ""}
                 onChange={(v) => setMaq(m.id, { valores: { ...estado.maqs[m.id].valores, [fm]: v } })} />
@@ -296,7 +334,6 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
               <label className="block"><span className="rotulo">Até</span>
                 <input type="datetime-local" className="campo" value={estado.maqs[m.id].ate} onChange={(e) => setMaq(m.id, { ate: e.target.value })} /></label>
             </div>
-            <FotoCampo pasta={pasta} rotulo="Foto do relatório" valor={estado.maqs[m.id].foto} onChange={(c) => setMaq(m.id, { foto: c })} />
           </div>
         ))}
 
@@ -335,7 +372,12 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
                     <label className="block"><span className="rotulo">Horário</span>
                       <input type="time" className="campo" value={p.horario} onChange={(e) => alterar((s) => ({ ...s, pix: s.pix.map((x, j) => j === i ? { ...x, horario: e.target.value } : x) }))} /></label>
                   </div>
-                  <FotoCampo pasta={pasta} rotulo="Comprovante" valor={p.foto} onChange={(c) => alterar((s) => ({ ...s, pix: s.pix.map((x, j) => j === i ? { ...x, foto: c } : x) }))} />
+                  <FotoCampo pasta={pasta} rotulo="Comprovante" valor={p.foto} onChange={(c) => alterar((s) => ({ ...s, pix: s.pix.map((x, j) => j === i ? { ...x, foto: c } : x) }))}
+                    ler={async (c) => {
+                      const d = await lerFoto("comprovante_pix", c, { data: f.data });
+                      alterar((s) => ({ ...s, pix: s.pix.map((x, j) => j === i ? { ...x, valor: lido(d.valor) ?? x.valor, horario: d.horario?.slice(0, 5) || x.horario } : x) }));
+                      return d.observacao;
+                    }} />
                   <button type="button" className="text-sm text-rose-700 underline" onClick={() => alterar((s) => ({ ...s, pix: s.pix.filter((_, j) => j !== i) }))}>Remover</button>
                 </div>
               ))}
@@ -354,7 +396,12 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
                     <CampoNumero rotulo="Valor" prefixo="R$" valor={p.valor} onChange={(v) => set({ valor: v })} />
                     <label className="block"><span className="rotulo">Motivo</span>
                       <input className="campo" placeholder="Ex.: água" value={p.motivo} onChange={(e) => set({ motivo: e.target.value })} /></label>
-                    <FotoCampo pasta={pasta} rotulo="Foto do recibo (se tiver)" valor={p.foto} onChange={(c) => set({ foto: c })} />
+                    <FotoCampo pasta={pasta} rotulo="Foto do recibo (se tiver)" valor={p.foto} onChange={(c) => set({ foto: c })}
+                      ler={async (c) => {
+                        const d = await lerFoto("recibo", c, { data: f.data });
+                        set(semVazios({ valor: lido(d.valor), motivo: d.motivo || undefined }));
+                        return d.observacao;
+                      }} />
                     <button type="button" className="text-sm text-rose-700 underline" onClick={() => alterar((s) => ({ ...s, saidas: s.saidas.filter((_, j) => j !== i) }))}>Remover</button>
                   </div>
                 );
@@ -411,10 +458,10 @@ export default function PassoAPasso({ dados, nomeFuncionaria, modo }: Props) {
               )}
               {alertasLitros.length > 0 && (
                 <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                  <p>⚠️ Os litros de {alertasLitros.map((a) => a.combustivel).join(", ")} não bateram com os relatórios. Confira as fotos dos mostradores no passo 2.</p>
+                  <p>⚠️ Os litros de {alertasLitros.map((a) => a.combustivel).join(", ")} não bateram com os relatórios. Confira as leituras dos bicos no passo 2.</p>
                   <label className="flex items-start gap-2">
                     <input type="checkbox" className="mt-1 h-5 w-5" checked={estado.confirmouLeituras} onChange={(e) => alterar((s) => ({ ...s, confirmouLeituras: e.target.checked }))} />
-                    <span>Conferi as fotos e as leituras estão certas</span>
+                    <span>Conferi e as leituras estão certas</span>
                   </label>
                 </div>
               )}

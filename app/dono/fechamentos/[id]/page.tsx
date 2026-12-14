@@ -80,7 +80,6 @@ export default async function DetalheFechamento({ params }: { params: Promise<{ 
           const vendido = l?.leitura_final != null && ant != null ? Number(l.leitura_final) - Number(ant) - Number(l.afericao_litros ?? 0) : null;
           return (
             <div key={b.id} className="flex items-center gap-3 border-t border-zinc-100 py-2 first:border-0">
-              <Foto url={u(l?.foto_path)} rotulo="Foto" />
               <div className="flex-1 text-sm">
                 <p className="font-semibold">{b.codigo} · {comb(b.combustivel_id)}</p>
                 <p>Final: {l?.leitura_final ?? "—"} · Anterior: {ant ?? "—"}</p>

@@ -167,7 +167,6 @@ export function pendencias(e: Estado, d: DadosFechamento, medicaoOk: boolean): {
     const atual = lerNumero(v.leitura);
     const ant = cad.anteriores.find((a) => a.bico_id === b.id)?.leitura;
     if (atual === null) p.push({ passo: 2, txt: `Encerrante ${b.codigo}: falta a leitura` });
-    if (!v.foto) p.push({ passo: 2, txt: `Encerrante ${b.codigo}: falta a foto` });
     if (atual !== null && ant != null && atual < Number(ant)) p.push({ passo: 2, txt: `Encerrante ${b.codigo}: leitura menor que a anterior` });
   }
   for (const s of SISTEMAS) {

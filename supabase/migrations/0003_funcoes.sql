@@ -52,7 +52,6 @@ begin
     where b.ativo order by b.ordem
   loop
     if r.leitura_final is null then erros := erros || format('Encerrante %s: falta a leitura', r.codigo); end if;
-    if r.foto_path is null then erros := erros || format('Encerrante %s: falta a foto', r.codigo); end if;
     if r.leitura_final is not null and r.anterior is not null and r.leitura_final < r.anterior then
       erros := erros || format('Encerrante %s: leitura menor que a anterior (%s)', r.codigo, r.anterior);
     end if;

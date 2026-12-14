@@ -1,18 +1,18 @@
 "use client";
 import { supabaseNavegador } from "@/lib/supabase/client";
 
-/** Reduz a foto para no máximo 1600 px e JPEG ~80%: uma foto de 4 MB vira ~250 KB. */
+/** Reduz a foto para no máximo 2400 px em JPEG 85%: uma foto de 4 MB vira ~500 KB. */
 async function comprimir(arquivo: File): Promise<Blob> {
   if (!arquivo.type.startsWith("image/")) return arquivo;
   try {
     const img = await createImageBitmap(arquivo);
-    const max = 1600;
+    const max = 2400; // legível para a IA ler cupons e visores
     const escala = Math.min(1, max / Math.max(img.width, img.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(img.width * escala);
     canvas.height = Math.round(img.height * escala);
     canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.8));
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
     return blob ?? arquivo;
   } catch {
     return arquivo;

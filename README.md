@@ -34,6 +34,17 @@ Depois entre no app com o usuário `sidiney`. Em **Funcionárias**, crie o acess
 ### 4. Instalar no celular
 Abra o endereço da Vercel no celular. **Android (Chrome):** menu ⋮ > *Instalar app*. **iPhone (Safari):** compartilhar > *Adicionar à Tela de Início*.
 
+## Leitura automática das fotos (IA)
+
+Cada foto do fechamento (mostrador do bico, relatório de vendas, cupom do caixa, maquininha, medição do tanque, comprovante de PIX e recibo) é lida pelo Claude, da Anthropic, que preenche os campos daquele bloco. A funcionária só confere e corrige. Os campos continuam editáveis, e as conferências (litros x encerrante, leitura menor que a anterior) pegam erros de leitura.
+
+Para ligar:
+1. Crie uma conta em https://platform.claude.com, vá em **Billing** e compre créditos (mínimo US$ 5).
+2. Em **API Keys**, crie uma chave e copie.
+3. Na Vercel, em **Environment Variables**, adicione `ANTHROPIC_API_KEY` (tipo **Secret**) com essa chave e publique de novo.
+
+Custo aproximado: cerca de US$ 0,01 por foto. Um fechamento com ~13 fotos sai por US$ 0,10 a 0,15. Sem a chave, o app funciona normalmente com digitação manual.
+
 ## O que já funciona
 
 **Funcionária**

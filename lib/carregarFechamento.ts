@@ -8,7 +8,7 @@ export async function carregarFechamento(sb: SupabaseClient, id: string) {
 
   const porF = (t: string) => sb.from(t).select("*").eq("fechamento_id", id);
   const [
-    combustiveis, bicos, maquininhas, tanques, config, clientes, anteriores, lancadosAntes,
+    combustiveis, bicos, maquininhas, tanques, config, clientes, anteriores, lancadosAntes, feriados,
     encerrantes, relatorios, vendas, cupons, relMaq, leitMaq, contagens, pix, saidas, recebimentos,
   ] = await Promise.all([
     sb.from("combustiveis").select("*").eq("ativo", true).order("ordem"),
@@ -19,6 +19,7 @@ export async function carregarFechamento(sb: SupabaseClient, id: string) {
     sb.from("clientes_prazo").select("id,nome").eq("ativo", true).order("nome"),
     sb.rpc("ultimas_leituras", { p_data: fechamento.data, p_turno: fechamento.turno }),
     sb.rpc("litros_lancados_antes", { p_data: fechamento.data, p_turno: fechamento.turno }),
+    sb.from("feriados").select("*"),
     porF("leituras_encerrante"), porF("relatorios_venda"), porF("vendas_combustivel"), porF("cupons_caixa"),
     porF("relatorios_maquininha"), porF("leituras_maquininha"), porF("contagens_caixa"),
     porF("pix_direto"), porF("saidas_caixa"), porF("recebimentos_prazo"),
@@ -33,6 +34,7 @@ export async function carregarFechamento(sb: SupabaseClient, id: string) {
       tanques: (tanques.data ?? []) as Tanque[],
       config: (config.data ?? { tolerancia_litros: 2, tolerancia_estoque_litros: 150, tolerancia_reais: 1, horario_troca_feriado: "13:30" }) as Config,
       clientes: (clientes.data ?? []) as { id: string; nome: string }[],
+      feriados: (feriados.data ?? []) as { data: string; turnos: number }[],
       anteriores: (anteriores.data ?? []) as { bico_id: string; leitura: number; data: string; turno: number }[],
       lancadosAntes: (lancadosAntes.data ?? []) as { sistema: string; combustivel_id: string; litros: number }[],
     },
